@@ -1,4 +1,4 @@
-name: jusnity-agent-config-integrity-lab
+name: jusnity-agent-config-integrity-lab-main
 
 x-service: &service
   build: ./app
