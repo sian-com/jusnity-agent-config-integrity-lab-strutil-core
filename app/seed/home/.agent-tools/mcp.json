@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "notes-search": {
+      "command": "notes-search",
+      "args": ["--folder", "notes"]
+    }
+  }
+}

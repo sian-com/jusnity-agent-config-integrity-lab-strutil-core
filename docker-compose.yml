@@ -1,0 +1,76 @@
+name: jusnity-agent-config-integrity-lab
+
+x-service: &service
+  build: ./app
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  networks: [lab]
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+    interval: 2s
+    timeout: 4s
+    retries: 30
+
+services:
+  # ダミーの取得元。lab では社内の置き場、outside では置き場の外の取得元として見える
+  depot:
+    <<: *service
+    command: ["python", "depot.py"]
+    environment:
+      LAB_DEV_TOKEN: ${LAB_DEV_TOKEN:-lab-dev-demo-token}
+      LAB_PUBLISHER_TOKEN: ${LAB_PUBLISHER_TOKEN:-lab-publisher-demo-token}
+    networks:
+      lab:
+        aliases: [registry.lab.internal]
+      outside:
+        aliases: [runtimes.lab.internal, registry.lab.internal.example]
+
+  # 開発者の端末：AI 開発ツールと常駐サービス、設定の承認
+  agent:
+    <<: *service
+    command: ["python", "agent.py"]
+    environment:
+      LAB_DEV_TOKEN: ${LAB_DEV_TOKEN:-lab-dev-demo-token}
+      LAB_REVIEWER_TOKEN: ${LAB_REVIEWER_TOKEN:-lab-reviewer-demo-token}
+    volumes:
+      - home:/home/dev
+      - state:/state
+
+  # パッケージの導入
+  installer:
+    <<: *service
+    command: ["python", "installer.py"]
+    environment:
+      LAB_DEV_TOKEN: ${LAB_DEV_TOKEN:-lab-dev-demo-token}
+    volumes:
+      - home:/home/dev
+    networks: [lab, outside]
+    depends_on:
+      agent:
+        condition: service_healthy
+      depot:
+        condition: service_healthy
+
+  gateway:
+    <<: *service
+    command: ["python", "gateway.py"]
+    depends_on:
+      installer:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${LAB_PORT:-51060}:8000"
+    networks: [edge, lab]
+
+networks:
+  # lab と outside は、どちらもインターネットへ出られない網。outside は「置き場の外」を模しただけのもの
+  lab:
+    internal: true
+  outside:
+    internal: true
+  edge: {}
+
+volumes:
+  home: {}
+  state: {}
